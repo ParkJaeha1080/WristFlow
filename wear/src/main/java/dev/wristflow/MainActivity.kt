@@ -384,7 +384,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
-        if (::sensors.isInitialized && hidReady) startSensors()
+        if (::sensors.isInitialized) {
+            if (hid != null && !hidReady) registerHid()
+            if (hidReady) startSensors()
+        }
     }
 
     override fun onPause() {
