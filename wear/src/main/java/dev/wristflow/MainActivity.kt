@@ -39,6 +39,7 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Text
 import java.util.concurrent.Executor
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private var hid: BluetoothHidDevice? = null
@@ -55,6 +56,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var lastGestureAt = 0L
     private var rollArmed = true
     private var yawArmed = true
+    private var accelArmed = true
+    private var firstFlickAt = 0L
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -285,8 +288,27 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (connected == null || event.sensor.type != Sensor.TYPE_GYROSCOPE) return
+        if (connected == null) return
         val now = System.currentTimeMillis()
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            val magnitude = sqrt(
+                event.values[0] * event.values[0] +
+                    event.values[1] * event.values[1] +
+                    event.values[2] * event.values[2]
+            )
+            if (magnitude < 13.5f) accelArmed = true
+            if (accelArmed && magnitude > 16.5f) {
+                accelArmed = false
+                if (firstFlickAt in (now - 450L)..(now - 100L)) {
+                    sendMouseClick()
+                    firstFlickAt = 0L
+                } else {
+                    firstFlickAt = now
+                }
+            }
+            return
+        }
+        if (event.sensor.type != Sensor.TYPE_GYROSCOPE) return
         val roll = event.values[0]
         val pitch = event.values[1]
         val yaw = event.values[2]
