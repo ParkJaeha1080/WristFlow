@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ColorScheme
+import androidx.wear.compose.material3.dynamicColorScheme
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Text
 import java.util.concurrent.Executor
@@ -122,7 +124,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         mode = getPreferences(MODE_PRIVATE).getString("mode", "MEDIA") ?: "MEDIA"
 
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = dynamicColorScheme(this) ?: ColorScheme()) {
                 AppScaffold {
                     Column(
                         modifier = Modifier.fillMaxSize()
