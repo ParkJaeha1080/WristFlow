@@ -283,6 +283,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             status = "자이로스코프 센서를 찾을 수 없어요"
             return
         }
+        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also {
+            sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        }
         sensorsRunning = sensors.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)
         if (!sensorsRunning) status = "센서를 시작하지 못했어요"
     }
