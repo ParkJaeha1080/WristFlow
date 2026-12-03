@@ -36,9 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Scaffold
+import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import java.util.concurrent.Executor
 import kotlin.math.abs
 
@@ -122,7 +121,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
         setContent {
             MaterialTheme {
-                Scaffold(timeText = { TimeText() }) {
+                AppScaffold {
                     Column(
                         modifier = Modifier.fillMaxSize()
                             .verticalScroll(rememberScrollState())
@@ -134,37 +133,38 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         Text(status, style = MaterialTheme.typography.bodySmall)
                         Text(hostName, style = MaterialTheme.typography.bodySmall)
 
-                        Button(onClick = { requestAndStart() }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { requestAndStart() }, modifier = Modifier.fillMaxWidth(), label = {
                             Text(if (hidReady) "HID 다시 등록" else "블루투스 HID 시작")
-                        }
+                        })
                         Button(
                             onClick = { makeDiscoverable() },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = hidReady
-                        ) { Text("다른 기기에서 검색 가능하게") }
+                         , label = { Text("다른 기기에서 검색 가능하게") })
 
                         Text("제스처 모드", style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { setMode("MEDIA") }) {
+                            Button(onClick = { setMode("MEDIA") }, label = {
                                 Text(if (mode == "MEDIA") "✓ 미디어" else "미디어")
-                            }
-                            Button(onClick = { setMode("MOUSE") }) {
+                            })
+                            Button(onClick = { setMode("MOUSE") }, label = {
                                 Text(if (mode == "MOUSE") "✓ 마우스" else "마우스")
-                            }
+                            })
                         }
 
                         Button(
                             onClick = { sendMouseClick() },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = connected != null
-                        ) { Text("마우스 왼쪽 클릭") }
+                            enabled = connected != null,
+                            label = { Text("마우스 왼쪽 클릭") }
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { tapConsumer(0x00EA) }, enabled = connected != null) { Text("볼륨 −") }
-                            Button(onClick = { tapConsumer(0x00E9) }, enabled = connected != null) { Text("볼륨 +") }
+                            Button(onClick = { tapConsumer(0x00EA) }, enabled = connected != null, label = { Text("볼륨 −") })
+                            Button(onClick = { tapConsumer(0x00E9) }, enabled = connected != null, label = { Text("볼륨 +") })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { tapConsumer(0x00B6) }, enabled = connected != null) { Text("이전") }
-                            Button(onClick = { tapConsumer(0x00B5) }, enabled = connected != null) { Text("다음") }
+                            Button(onClick = { tapConsumer(0x00B6) }, enabled = connected != null, label = { Text("이전") })
+                            Button(onClick = { tapConsumer(0x00B5) }, enabled = connected != null, label = { Text("다음") })
                         }
 
                         Text(
