@@ -16,7 +16,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -139,8 +138,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         Button(
                             onClick = { makeDiscoverable() },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = hidReady
-                         , label = { Text("다른 기기에서 검색 가능하게") })
+                            enabled = hidReady,
+                            label = { Text("다른 기기에서 검색 가능하게") })
 
                         Text("제스처 모드", style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
