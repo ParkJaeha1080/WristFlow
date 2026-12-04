@@ -41,6 +41,7 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Text
 import java.util.concurrent.Executor
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.sqrt
 
 class MainActivity : ComponentActivity(), SensorEventListener {
@@ -60,6 +61,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var yawArmed = true
     private var accelArmed = true
     private var firstFlickAt = 0L
+    private val gravity = FloatArray(3)
+    private var gravityInitialized = false
+    private var neutralRoll = 0f
+    private var neutralPitch = 0f
+    private var calibrated = false
+    private var lastAirMouseAt = 0L
+    private var scrollCandidateAt = 0L
+    private var scrollActive = false
+    private var scrollAnchorRoll = 0f
+    private var lastScrollGestureAt = 0L
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -152,9 +163,22 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                 Text(if (mode == "MEDIA") "✓ 미디어" else "미디어")
                             })
                             Button(onClick = { changeMode("MOUSE") }, label = {
-                                Text(if (mode == "MOUSE") "✓ 마우스" else "마우스")
+                                Text(if (mode == "MOUSE") "✓ 에어마우스" else "에어마우스")
                             })
                         }
+                        Button(
+                            onClick = { calibrateAirMouse() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = mode == "MOUSE",
+                            label = { Text("정면 위치 보정") }
+                        )
+                        Text(
+                            if (mode == "MOUSE") {
+                                if (scrollActive) "스크롤 모드 · 손목을 좌우로 돌려 스크롤" else
+                                    "에어마우스 · 손목을 안쪽으로 굽혀 유지하면 스크롤 모드"
+                            } else "미디어 모드 · 손목 제스처로 미디어 제어",
+                            style = MaterialTheme.typography.bodySmall
+                        )
 
                         Button(
                             onClick = { sendMouseClick() },
@@ -176,7 +200,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            "이 워치는 손가락끼리 닿는 동작을 감지할 수 없어서 손목 자이로 센서로 동작을 인식해요.",
+                            "주먹 쥠과 엄지·검지 핀치는 기본 가속도계·자이로만으로 직접 감지할 수 없어요. 대신 손목을 안쪽으로 굽혀 유지하면 스크롤 모드가 켜지고, 손목을 좌우로 돌려 쇼츠를 스크롤해요.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -191,6 +215,27 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         lastGestureAt = 0L
         rollArmed = true
         yawArmed = true
+        scrollActive = false
+        scrollCandidateAt = 0L
+        calibrated = false
+    }
+
+    private fun calibrateAirMouse() {
+        if (!gravityInitialized) {
+            status = "센서 값을 기다리는 중이에요"
+            return
+        }
+        neutralRoll = Math.toDegrees(atan2(gravity[1].toDouble(), gravity[2].toDouble())).toFloat()
+        neutralPitch = Math.toDegrees(
+            atan2(
+                (-gravity[0]).toDouble(),
+                sqrt((gravity[1] * gravity[1] + gravity[2] * gravity[2]).toDouble())
+            )
+        ).toFloat()
+        calibrated = true
+        scrollActive = false
+        scrollCandidateAt = 0L
+        status = "에어마우스 정면 위치를 보정했어요"
     }
 
     private fun requestAndStart() {
@@ -311,38 +356,104 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     firstFlickAt = now
                 }
             }
+
+            val alpha = if (gravityInitialized) 0.82f else 0f
+            for (i in 0..2) gravity[i] = alpha * gravity[i] + (1f - alpha) * event.values[i]
+            gravityInitialized = true
+            if (mode == "MOUSE") {
+                val roll = Math.toDegrees(atan2(gravity[1].toDouble(), gravity[2].toDouble())).toFloat()
+                val pitch = Math.toDegrees(
+                    atan2(
+                        (-gravity[0]).toDouble(),
+                        sqrt((gravity[1] * gravity[1] + gravity[2] * gravity[2]).toDouble())
+                    )
+                ).toFloat()
+                handleAirMouse(roll, pitch, now)
+            }
             return
         }
         if (event.sensor.type != Sensor.TYPE_GYROSCOPE) return
-        val roll = event.values[0]
-        val pitch = event.values[1]
-        val yaw = event.values[2]
+        val rollRate = event.values[0]
+        val pitchRate = event.values[1]
+        val yawRate = event.values[2]
+        if (mode == "MOUSE") return
 
-        if (mode == "MOUSE") {
-            if (now - lastMouseAt >= 35L) {
-                val dx = (yaw * -10f).toInt().coerceIn(-28, 28)
-                val dy = (pitch * 10f).toInt().coerceIn(-28, 28)
-                if (abs(dx) + abs(dy) > 0) sendMouse(dx, dy, 0)
-                lastMouseAt = now
+        if (abs(rollRate) < 0.45f) rollArmed = true
+        if (abs(yawRate) < 0.65f) yawArmed = true
+
+        if (rollArmed && abs(rollRate) > 1.35f && now - lastGestureAt > 260L) {
+            tapConsumer(if (rollRate > 0) 0x00E9 else 0x00EA)
+            rollArmed = false
+            lastGestureAt = now
+        } else if (yawArmed && abs(yawRate) > 2.0f && now - lastGestureAt > 420L) {
+            tapConsumer(if (yawRate > 0) 0x00B5 else 0x00B6)
+            yawArmed = false
+            lastGestureAt = now
+        } else if (abs(pitchRate) > 1.8f && now - lastScrollAt > 300L) {
+            sendMouse(0, 0, if (pitchRate > 0) 1 else -1)
+            lastScrollAt = now
+        }
+    }
+
+    private fun handleAirMouse(roll: Float, pitch: Float, now: Long) {
+        if (!calibrated) {
+            neutralRoll = roll
+            neutralPitch = pitch
+            calibrated = true
+            status = "에어마우스 준비 완료 · 정면 위치를 보정할 수 있어요"
+        }
+        val pitchDelta = pitch - neutralPitch
+        val rollDelta = normalizeAngle(roll - neutralRoll)
+
+        // Wrist-flex posture is an explicit fallback for watches without finger-contact sensors.
+        if (abs(pitchDelta) > 27f) {
+            if (scrollCandidateAt == 0L) scrollCandidateAt = now
+            if (!scrollActive && now - scrollCandidateAt >= 350L) {
+                scrollActive = true
+                scrollAnchorRoll = roll
+                lastScrollGestureAt = now
+                status = "스크롤 모드 · 손목을 좌우로 돌리세요"
+            }
+        } else if (abs(pitchDelta) < 13f) {
+            scrollCandidateAt = 0L
+            if (scrollActive) {
+                scrollActive = false
+                status = "에어마우스 모드"
+            }
+        }
+
+        if (scrollActive) {
+            val twist = normalizeAngle(roll - scrollAnchorRoll)
+            if (abs(twist) >= 18f && now - lastScrollGestureAt >= 180L) {
+                // HID wheel: positive/negative pulses move the page in opposite directions.
+                sendMouse(0, 0, if (twist > 0f) 1 else -1)
+                scrollAnchorRoll = roll
+                lastScrollGestureAt = now
             }
             return
         }
 
-        if (abs(roll) < 0.45f) rollArmed = true
-        if (abs(yaw) < 0.65f) yawArmed = true
-
-        if (rollArmed && abs(roll) > 1.35f && now - lastGestureAt > 260L) {
-            tapConsumer(if (roll > 0) 0x00E9 else 0x00EA)
-            rollArmed = false
-            lastGestureAt = now
-        } else if (yawArmed && abs(yaw) > 2.0f && now - lastGestureAt > 420L) {
-            tapConsumer(if (yaw > 0) 0x00B5 else 0x00B6)
-            yawArmed = false
-            lastGestureAt = now
-        } else if (abs(pitch) > 1.8f && now - lastScrollAt > 300L) {
-            sendMouse(0, 0, if (pitch > 0) 1 else -1)
-            lastScrollAt = now
+        if (now - lastAirMouseAt >= 35L) {
+            val dx = tiltVelocity(rollDelta)
+            val dy = tiltVelocity(pitchDelta) * -1
+            if (abs(dx) + abs(dy) > 0) sendMouse(dx, dy, 0)
+            lastAirMouseAt = now
         }
+    }
+
+    private fun tiltVelocity(delta: Float): Int {
+        val deadZone = 3.5f
+        val adjusted = abs(delta) - deadZone
+        if (adjusted <= 0f) return 0
+        val speed = (adjusted * 0.75f).toInt().coerceIn(1, 18)
+        return if (delta > 0f) speed else -speed
+    }
+
+    private fun normalizeAngle(value: Float): Float {
+        var angle = value
+        while (angle > 180f) angle -= 360f
+        while (angle < -180f) angle += 360f
+        return angle
     }
 
     private fun sendMouse(x: Int, y: Int, wheel: Int) {
