@@ -148,10 +148,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
                         Text("제스처 모드", style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { setMode("MEDIA") }, label = {
+                            Button(onClick = { changeMode("MEDIA") }, label = {
                                 Text(if (mode == "MEDIA") "✓ 미디어" else "미디어")
                             })
-                            Button(onClick = { setMode("MOUSE") }, label = {
+                            Button(onClick = { changeMode("MOUSE") }, label = {
                                 Text(if (mode == "MOUSE") "✓ 마우스" else "마우스")
                             })
                         }
@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
-    private fun setMode(value: String) {
+    private fun changeMode(value: String) {
         mode = value
         getPreferences(MODE_PRIVATE).edit().putString("mode", value).apply()
         lastGestureAt = 0L
